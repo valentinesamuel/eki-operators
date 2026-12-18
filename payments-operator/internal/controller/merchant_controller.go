@@ -47,7 +47,7 @@ type MerchantReconciler struct {
 // For more details, check Reconcile and its Result here:
 // - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.25.0/pkg/reconcile
 func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	_ = logf.FromContext(ctx)
+	logf.FromContext(ctx).Info("hello from Reconcile", "merchant", req.Name)
 
 	// TODO(user): your logic here
 
