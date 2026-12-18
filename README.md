@@ -131,8 +131,8 @@ kubectl apply -f config/samples/
 
 ## Roadmap
 
-- [ ] Phase 0: tools, cluster, empty operator
-- [ ] Phase 1: `Merchant` CRD; the operator writes `Pending`
+- [x] Phase 0: tools, cluster, empty operator
+- [x] Phase 1: `Merchant` CRD; the operator writes `Pending`
 - [ ] Phase 2: namespace and quota per merchant
 - [ ] Phase 3: relay, sink and `send-event.sh`, by hand
 - [ ] Phase 4: the operator runs the relay
