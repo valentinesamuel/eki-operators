@@ -46,6 +46,7 @@ type MerchantSpec struct {
 
 // MerchantStatus defines the observed state of Merchant.
 type MerchantStatus struct {
+	Namespace          string `json:"namespace,omitempty"`
 	Phase              string `json:"phase,omitempty"`
 	ObservedGeneration int64  `json:"observedGeneration,omitempty"`
 	// The status of each condition is one of True, False, or Unknown.

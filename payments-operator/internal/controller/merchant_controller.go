@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -56,16 +57,30 @@ func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	}
 	log.Info("reconciling merchant", "name", m.Name, "plan", m.Spec.Plan)
 
+	ns := "merchant-" + m.Name
+	if err := r.ensureNamespace(ctx, &m, ns); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	if err := r.ensureQuota(ctx, &m, ns); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	m.Status.Namespace = ns
 	m.Status.Phase = "Pending"
 	m.Status.ObservedGeneration = m.Generation
 
 	return ctrl.Result{}, r.Status().Update(ctx, &m)
 }
 
+// +kubebuilder:rbac:groups="",resources=namespaces;resourcequotas,verbs=get;list;watch;create;update;patch;delete
+
 // SetupWithManager sets up the controller with the Manager.
 func (r *MerchantReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&paymentsv1alpha1.Merchant{}).
+		Owns(&corev1.Namespace{}). // a change to my namespace wakes me
+		Owns(&corev1.ResourceQuota{}).
 		Named("merchant").
 		Complete(r)
 }
