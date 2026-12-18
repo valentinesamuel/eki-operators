@@ -1,0 +1,9 @@
+apiVersion: payments.valentinesamuel.github.io/v1alpha1
+kind: Merchant
+metadata:
+  labels:
+    app.kubernetes.io/name: payments-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: merchant-sample
+spec:
+  # TODO(user): Add fields here

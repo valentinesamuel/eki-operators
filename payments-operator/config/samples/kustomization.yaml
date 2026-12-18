@@ -1,0 +1,4 @@
+## Append samples of your project ##
+resources:
+- payments_v1alpha1_merchant.yaml
+# +kubebuilder:scaffold:manifestskustomizesamples
