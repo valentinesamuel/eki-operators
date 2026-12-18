@@ -4,6 +4,8 @@ metadata:
   labels:
     app.kubernetes.io/name: payments-operator
     app.kubernetes.io/managed-by: kustomize
-  name: merchant-sample
+  name: lagos-bakery
 spec:
-  # TODO(user): Add fields here
+  displayName: Lagos Bakery Ltd
+  country: NG
+  settlementCurrency: NGN

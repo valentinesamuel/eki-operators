@@ -18,3 +18,13 @@ tasks:
     desc: Start controller
     cmds:
       - make run
+
+  apply:
+    desc: Apply custom manifest to cluster
+    cmds:
+      - kubectl apply -f config/samples/payments_v1alpha1_merchant.yaml
+
+  delete:
+    desc: Delete custom manifest to cluster
+    cmds:
+      - kubectl delete -f config/samples/payments_v1alpha1_merchant.yaml
