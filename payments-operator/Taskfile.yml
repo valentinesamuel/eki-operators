@@ -28,3 +28,34 @@ tasks:
     desc: Delete custom manifest to cluster
     cmds:
       - kubectl delete -f config/samples/payments_v1alpha1_merchant.yaml
+      
+  build-hack:
+    desc: Build and import hack programs
+    cmd: |
+      for p in relay sink; do
+        docker build --build-arg PROG=$p -t $p:dev hack
+        k3d image import $p:dev -c eki-cluster
+      done
+
+  prep-merchant-sink:
+    desc: Deploy and create merchant servers
+    cmd: |
+      kubectl create deployment sink --image=sink:dev
+      kubectl expose deployment sink --port=80 --target-port=8080
+      kubectl set env deployment/sink SIGNING_SECRET=demo-secret
+
+  prep-relay:
+    desc: Deploy manual relay resources in the cluster
+    cmds:
+      - kubectl apply -f hack/manual-relay.yaml
+      - chmod +x hack/send-event.sh
+      
+  create-payment:
+    desc: Create a payment event and follow it
+    cmds:
+      - echo "=======\n====CREATING SEND EVENT====\n======="
+      - hack/send-event.sh relay-demo 5000
+      - echo "=======\n====VIEWING RELAY LOGS====\n======="
+      - kubectl -n relay-demo logs deploy/relay
+      - echo "=======\n====VIEWING SINK LOGS====\n======="
+      - kubectl logs deploy/sink  
