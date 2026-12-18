@@ -47,11 +47,19 @@ type MerchantReconciler struct {
 // For more details, check Reconcile and its Result here:
 // - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.25.0/pkg/reconcile
 func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	logf.FromContext(ctx).Info("hello from Reconcile", "merchant", req.Name)
+	log := logf.FromContext(ctx)
 
-	// TODO(user): your logic here
+	var m paymentsv1alpha1.Merchant
+	if err := r.Get(ctx, req.NamespacedName, &m); err != nil {
+		log.Info("merchant already deleted", "name", m.Name)
+		return ctrl.Result{}, client.IgnoreNotFound(err) // delete: nothing to do
+	}
+	log.Info("reconciling merchant", "name", m.Name, "plan", m.Spec.Plan)
 
-	return ctrl.Result{}, nil
+	m.Status.Phase = "Pending"
+	m.Status.ObservedGeneration = m.Generation
+
+	return ctrl.Result{}, r.Status().Update(ctx, &m)
 }
 
 // SetupWithManager sets up the controller with the Manager.

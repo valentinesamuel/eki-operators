@@ -26,32 +26,28 @@ import (
 
 // MerchantSpec defines the desired state of Merchant
 type MerchantSpec struct {
-	// INSERT ADDITIONAL SPEC FIELDS - desired state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-	// The following markers will use OpenAPI v3 schema to validate the value
-	// More info: https://book.kubebuilder.io/reference/markers/crd-validation.html
+	// Legal name shown on statements.
+	// +kubebuilder:validation:MinLength=1
+	DisplayName string `json:"displayName"`
 
-	// foo is an example field of Merchant. Edit merchant_types.go to remove/update
+	// ISO 3166-1 alpha-2 country code, e.g. NG.
+	// +kubebuilder:validation:Pattern=`^[A-Z]{2}$`
+	Country string `json:"country"`
+
+	// ISO 4217 settlement currency, e.g. NGN.
+	// +kubebuilder:validation:Pattern=`^[A-Z]{3}$`
+	SettlementCurrency string `json:"settlementCurrency"`
+
+	// +kubebuilder:validation:Enum=Starter;Growth;Enterprise
+	// +kubebuilder:default=Starter
 	// +optional
-	Foo *string `json:"foo,omitempty"`
+	Plan string `json:"plan,omitempty"`
 }
 
 // MerchantStatus defines the observed state of Merchant.
 type MerchantStatus struct {
-	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-
-	// For Kubernetes API conventions, see:
-	// https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties
-
-	// conditions represent the current state of the Merchant resource.
-	// Each condition has a unique type and reflects the status of a specific aspect of the resource.
-	//
-	// Standard condition types include:
-	// - "Available": the resource is fully functional
-	// - "Progressing": the resource is being created or updated
-	// - "Degraded": the resource failed to reach or maintain its desired state
-	//
+	Phase              string `json:"phase,omitempty"`
+	ObservedGeneration int64  `json:"observedGeneration,omitempty"`
 	// The status of each condition is one of True, False, or Unknown.
 	// +listType=map
 	// +listMapKey=type
@@ -61,7 +57,11 @@ type MerchantStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
-// +kubebuilder:resource:scope=Cluster
+// +kubebuilder:resource:scope=Cluster,shortName=mer
+// +kubebuilder:printcolumn:name="Phase",type=string,JSONPath=`.status.phase`
+// +kubebuilder:printcolumn:name="Plan",type=string,JSONPath=`.status.plan`
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
+// +kubebuilder:validation:XValidation:rule="size(self.metadata.name) <= 54",message="name must be at most 54 characters"
 
 // Merchant is the Schema for the merchants API
 type Merchant struct {
