@@ -1,13 +1,20 @@
 # yaml-language-server: $schema=https://taskfile.dev/schema.json
 
-version: '3'
-
-vars:
-  GREETING: Hello, world!
+version: "3"
 
 tasks:
-  default:
-    desc: Print a greeting message
+  update:
+    desc: Update CRD in the cluster
     cmds:
-      - echo "{{.GREETING}}"
-    silent: true
+      - make manifests
+      - make generate
+      - make install
+
+  update-run:
+    desc: Update the controller in the cluster and start controller
+    deps: [update, run]
+
+  run:
+    desc: Start controller
+    cmds:
+      - make run
