@@ -10,3 +10,5 @@ spec:
   country: NG
   settlementCurrency: NGN
   plan: Starter
+  webhook:
+    url: http://sink.default.svc.cluster.local/events

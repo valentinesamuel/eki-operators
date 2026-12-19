@@ -70,10 +70,23 @@ spec:
                 description: ISO 4217 settlement currency, e.g. NGN.
                 pattern: ^[A-Z]{3}$
                 type: string
+              webhook:
+                properties:
+                  url:
+                    description: Merchant endpoint that receives payment events.
+                    type: string
+                    x-kubernetes-validations:
+                    - message: webhook URL must be HTTPS (in-cluster services allowed
+                        for testing)
+                      rule: self.startsWith('https://') || self.contains('.svc.cluster.local')
+                required:
+                - url
+                type: object
             required:
             - country
             - displayName
             - settlementCurrency
+            - webhook
             type: object
           status:
             description: status defines the observed state of Merchant

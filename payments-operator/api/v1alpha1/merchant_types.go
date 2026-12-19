@@ -21,8 +21,11 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
-// EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
-// NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
+type WebhookSpec struct {
+	// Merchant endpoint that receives payment events.
+	// +kubebuilder:validation:XValidation:rule="self.startsWith('https://') || self.contains('.svc.cluster.local')",message="webhook URL must be HTTPS (in-cluster services allowed for testing)"
+	URL string `json:"url"`
+}
 
 // MerchantSpec defines the desired state of Merchant
 type MerchantSpec struct {
@@ -42,6 +45,8 @@ type MerchantSpec struct {
 	// +kubebuilder:default=Starter
 	// +optional
 	Plan string `json:"plan,omitempty"`
+
+	Webhook WebhookSpec `json:"webhook"`
 }
 
 // MerchantStatus defines the observed state of Merchant.

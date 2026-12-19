@@ -42,7 +42,7 @@ tasks:
     cmd: |
       kubectl create deployment sink --image=sink:dev
       kubectl expose deployment sink --port=80 --target-port=8080
-      kubectl set env deployment/sink SIGNING_SECRET=demo-secret
+      kubectl set env deploy/sink SIGNING_SECRET=$(kubectl -n merchant-lagos-bakery get secret webhook-signing -o jsonpath='{.data.secret}' | base64 -d)
 
   prep-relay:
     desc: Deploy manual relay resources in the cluster
@@ -50,12 +50,12 @@ tasks:
       - kubectl apply -f hack/manual-relay.yaml
       - chmod +x hack/send-event.sh
       
-  create-payment:
+  pay:
     desc: Create a payment event and follow it
     cmds:
       - echo "=======\n====CREATING SEND EVENT====\n======="
-      - hack/send-event.sh relay-demo 5000
+      - hack/send-event.sh merchant-lagos-bakery 5000
       - echo "=======\n====VIEWING RELAY LOGS====\n======="
-      - kubectl -n relay-demo logs deploy/relay
+      - kubectl -n merchant-lagos-bakery logs deploy/relay
       - echo "=======\n====VIEWING SINK LOGS====\n======="
       - kubectl logs deploy/sink  

@@ -19,7 +19,9 @@ package controller
 import (
 	"context"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -31,7 +33,8 @@ import (
 // MerchantReconciler reconciles a Merchant object
 type MerchantReconciler struct {
 	client.Client
-	Scheme *runtime.Scheme
+	Scheme     *runtime.Scheme
+	RelayImage string
 }
 
 // +kubebuilder:rbac:groups=payments.valentinesamuel.github.io,resources=merchants,verbs=get;list;watch;create;update;patch;delete
@@ -66,6 +69,17 @@ func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		return ctrl.Result{}, err
 	}
 
+	if err := r.ensureSigningSecret(ctx, &m, ns); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	relay, err := r.ensureRelay(ctx, &m, ns, 1)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+
+	setCond(&m, "RelayReady", relay.Status.AvailableReplicas > 0, "Available", "Starting")
+
 	m.Status.Namespace = ns
 	m.Status.Phase = "Pending"
 	m.Status.ObservedGeneration = m.Generation
@@ -73,7 +87,8 @@ func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	return ctrl.Result{}, r.Status().Update(ctx, &m)
 }
 
-// +kubebuilder:rbac:groups="",resources=namespaces;resourcequotas,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups="",resources=namespaces;resourcequotas;services;secrets,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups="apps",resources=deployments,verbs=get;list;watch;create;update;patch;delete
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *MerchantReconciler) SetupWithManager(mgr ctrl.Manager) error {
@@ -81,6 +96,9 @@ func (r *MerchantReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&paymentsv1alpha1.Merchant{}).
 		Owns(&corev1.Namespace{}). // a change to my namespace wakes me
 		Owns(&corev1.ResourceQuota{}).
+		Owns(&appsv1.Deployment{}).
+		Owns(&corev1.Service{}).
+		Owns(&corev1.Secret{}).
 		Named("merchant").
 		Complete(r)
 }

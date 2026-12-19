@@ -183,8 +183,9 @@ func main() {
 	}
 
 	if err := (&controller.MerchantReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:     mgr.GetClient(),
+		Scheme:     mgr.GetScheme(),
+		RelayImage: "relay:dev", // this should be an env var
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "merchant")
 		os.Exit(1)
