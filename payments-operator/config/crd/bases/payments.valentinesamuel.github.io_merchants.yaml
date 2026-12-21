@@ -51,6 +51,22 @@ spec:
           spec:
             description: spec defines the desired state of Merchant
             properties:
+              apikeys:
+                default: {}
+                properties:
+                  overlapHours:
+                    default: 24
+                    description: How long the previous key keeps working after a rotation
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  rotationDays:
+                    default: 30
+                    description: How often the current key is replaced
+                    format: int32
+                    minimum: 1
+                    type: integer
+                type: object
               country:
                 description: ISO 3166-1 alpha-2 country code, e.g. NG.
                 pattern: ^[A-Z]{2}$

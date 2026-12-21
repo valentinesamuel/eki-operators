@@ -24,12 +24,19 @@ type NewAccount struct {
 	Currency  string `json:"currency"`
 }
 
+type Key struct {
+	ID     string `json:"id"`
+	Secret string `json:"secret"`
+}
+
 type Client interface {
 	CreateAccount(ctx context.Context, idemKey string, in NewAccount) (Account, error)
 	GetAccount(ctx context.Context, id string) (Account, error)
 	FindByReference(ctx context.Context, ref string) (*Account, error) // nil if none
 	CloseAccount(ctx context.Context, id string) error                 // nil if already closed
 	SetFrozen(ctx context.Context, id string, frozen bool) error
+	CreateKey(ctx context.Context, id, idemKey string) (Key, error)
+	RevokeKey(ctx context.Context, id, keyID string) error // nil if already gone
 }
 
 var ErrNotFound = errors.New("provider: not found")
@@ -100,6 +107,29 @@ func (c *HTTPClient) SetFrozen(ctx context.Context, id string, frozen bool) erro
 	return c.do(req, nil)
 }
 
+func (c *HTTPClient) CreateKey(ctx context.Context, id, idemKey string) (Key,
+	error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		c.BaseURL+"/accounts/"+url.PathEscape(id)+"/keys", nil)
+	if err != nil {
+		return Key{}, err
+	}
+	req.Header.Set("Idempotency-Key", idemKey)
+	var k Key
+	return k, c.do(req, &k)
+}
+func (c *HTTPClient) RevokeKey(ctx context.Context, id, keyID string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete,
+		c.BaseURL+"/accounts/"+url.PathEscape(id)+"/keys/"+url.PathEscape(keyID),
+		nil)
+	if err != nil {
+		return err
+	}
+	if err := c.do(req, nil); err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	return nil
+}
 func (c *HTTPClient) do(req *http.Request, out any) error {
 	resp, err := c.HTTP.Do(req)
 	if err != nil {

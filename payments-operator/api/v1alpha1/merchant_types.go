@@ -27,6 +27,18 @@ type WebhookSpec struct {
 	URL string `json:"url"`
 }
 
+type APIKeySpec struct {
+	// How often the current key is replaced
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:default=30
+	RotationDays int32 `json:"rotationDays,omitempty"`
+
+	// How long the previous key keeps working after a rotation
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:default=24
+	OverlapHours int32 `json:"overlapHours,omitempty"`
+}
+
 // MerchantSpec defines the desired state of Merchant
 type MerchantSpec struct {
 	// Freezes the merchant without doing anything
@@ -51,6 +63,10 @@ type MerchantSpec struct {
 	Plan string `json:"plan,omitempty"`
 
 	Webhook WebhookSpec `json:"webhook"`
+
+	// +kubebuilder:default={}
+	// +optional
+	APIKeys APIKeySpec `json:"apikeys,omitempty"`
 }
 
 // MerchantStatus defines the observed state of Merchant.

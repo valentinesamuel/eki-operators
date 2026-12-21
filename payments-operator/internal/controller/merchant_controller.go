@@ -19,12 +19,16 @@ package controller
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/utils/clock"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -41,9 +45,18 @@ type MerchantReconciler struct {
 	Scheme     *runtime.Scheme
 	RelayImage string
 	Provider   provider.Client
+	Clock      clock.Clock   // clock.RealClock{} in main
+	DayUnit    time.Duration // 24*time.Hour, or time.Minute if KEY_TIME_UNIT=minute
+	HourUnit   time.Duration // time.Hour, or time.Minute if KEY_TIME_UNIT=minute
+
 }
 
-const offboardFinalizer = "payments.valentinesamuel.github.io/offboard"
+const (
+	rotatedAtKey      = "payments.valentinesamuel.github.io/rotated-at"
+	prevExpiresAt     = "payments.valentinesamuel.github.io/previous-expires-at"
+	rotationKey       = "payments.valentinesamuel.github.io/rotation"
+	offboardFinalizer = "payments.valentinesamuel.github.io/offboard"
+)
 
 // +kubebuilder:rbac:groups=payments.valentinesamuel.github.io,resources=merchants,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=payments.valentinesamuel.github.io,resources=merchants/status,verbs=get;update;patch
@@ -127,6 +140,14 @@ func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		return ctrl.Result{}, err
 	}
 
+	if m.Status.Phase == "Active" {
+		next, err := r.ensureKeys(ctx, &m, ns, acct.ID)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		requeue = min(requeue, next) // sleep exactly until the next rotation or revoke
+	}
+
 	relay, err := r.ensureRelay(ctx, &m, ns, replicas)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -147,6 +168,90 @@ func requeueOnConflict(err error) (ctrl.Result, error) {
 		return ctrl.Result{RequeueAfter: time.Second}, nil
 	}
 	return ctrl.Result{}, err
+}
+
+func (r *MerchantReconciler) issueFirstKey(ctx context.Context, m *paymentsv1alpha1.Merchant, ns, acct string, new time.Time) error {
+	k, err := r.Provider.CreateKey(ctx, acct, string(m.UID)+"-rot-0")
+	if err != nil {
+		return err
+	}
+
+	s := &corev1.Secret{
+		ObjectMeta: v1.ObjectMeta{
+			Name:      "api-keys",
+			Namespace: ns,
+			Labels:    map[string]string{merchantLabel: m.Name},
+			Annotations: map[string]string{
+				rotatedAtKey: new.UTC().Format(time.RFC3339), rotationKey: "0",
+			},
+		},
+		Data: map[string][]byte{"current_key_id": []byte(k.ID), "current_secret": []byte(k.Secret)},
+	}
+	if err := controllerutil.SetControllerReference(m, s, r.Scheme); err != nil {
+		return err
+	}
+	return r.Create(ctx, s)
+}
+
+func (r *MerchantReconciler) ensureKeys(ctx context.Context, m *paymentsv1alpha1.Merchant, ns, acct string) (time.Duration, error) {
+	now := r.Clock.Now()
+	every := time.Duration(m.Spec.APIKeys.RotationDays) * r.DayUnit // 24h normally, 1m in dev
+	overlap := time.Duration(m.Spec.APIKeys.OverlapHours) * r.HourUnit
+	if every <= 0 {
+		// A zero interval (e.g. an outdated CRD that never defaulted apikeys) would
+		// rotate on every pass, and each Secret update re-triggers this reconcile
+		logf.FromContext(ctx).Info("Skipped API key rotation", "reason", "rotationDays not set")
+		return 10 * time.Minute, nil
+	}
+
+	s := &corev1.Secret{}
+	err := r.Get(ctx, client.ObjectKey{Namespace: ns, Name: "api-keys"}, s)
+	if apierrors.IsNotFound(err) {
+		return every, r.issueFirstKey(ctx, m, ns, acct, now)
+	} else if err != nil {
+		return 0, err
+	}
+
+	// 1. Overlap over? Revoke the previous key, then forget it.
+	if prev := string(s.Data["previous_key_id"]); prev != "" && !now.Before(annTime(s, prevExpiresAt)) {
+		if err := r.Provider.RevokeKey(ctx, acct, prev); err != nil {
+			return 0, err
+		}
+		delete(s.Data, "previous_key_id")
+		delete(s.Data, "previous_secret")
+		if err := r.Update(ctx, s); err != nil {
+			return 0, err
+		}
+	}
+
+	// 2. Current key due, and no overlap running? Rotate.
+	rotatedAt := annTime(s, rotatedAtKey)
+	if now.Sub(rotatedAt) >= every && len(s.Data["previous_key_id"]) == 0 {
+		n := annInt(s, rotationKey) + 1
+		k, err := r.Provider.CreateKey(ctx, acct, fmt.Sprintf("%s-rot-%d", m.UID, n))
+		if err != nil {
+			return 0, err
+		}
+		s.Data["previous_key_id"], s.Data["previous_secret"] = s.Data["current_key_id"], s.Data["current_secret"]
+		s.Data["current_key_id"], s.Data["current_secret"] = []byte(k.ID), []byte(k.Secret)
+		if s.Annotations == nil { // someone may have stripped them by hand
+			s.Annotations = map[string]string{}
+		}
+		s.Annotations[rotatedAtKey] = now.UTC().Format(time.RFC3339)
+		s.Annotations[prevExpiresAt] = now.Add(overlap).UTC().Format(time.RFC3339)
+		s.Annotations[rotationKey] = strconv.Itoa(n)
+		if err := r.Update(ctx, s); err != nil {
+			return 0, err
+		}
+		rotatedAt = now
+	}
+
+	// 3. When is the next key event?
+	next := rotatedAt.Add(every).Sub(now)
+	if len(s.Data["previous_key_id"]) > 0 {
+		next = min(next, annTime(s, prevExpiresAt).Sub(now))
+	}
+	return max(next, time.Second), nil
 }
 
 func (r *MerchantReconciler) offBoard(ctx context.Context, m *paymentsv1alpha1.Merchant) (ctrl.Result, error) {
@@ -171,6 +276,19 @@ func (r *MerchantReconciler) offBoard(ctx context.Context, m *paymentsv1alpha1.M
 			id = a.ID
 		}
 
+	}
+
+	var keys corev1.Secret
+	err := r.Get(ctx, client.ObjectKey{Namespace: "merchant-" + m.Name, Name: "api-keys"}, &keys)
+	if err != nil && !apierrors.IsNotFound(err) {
+		return ctrl.Result{}, err
+	}
+	for _, field := range []string{"current_key_id", "previous_key_id"} {
+		if kid := string(keys.Data[field]); kid != "" && id != "" {
+			if err := r.Provider.RevokeKey(ctx, id, kid); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
 	}
 
 	// Close it. on failure, the finalizer stays and we retry with backoff

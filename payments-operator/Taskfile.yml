@@ -42,6 +42,15 @@ tasks:
       - kubectl rollout restart deploy/provider
       - kubectl rollout status deploy/provider --timeout=90s
       - kubectl port-forward svc/provider 9090:80
+
+  start-provider:
+    desc: Deploy and start provider
+    cmds:
+      - kubectl expose deployment provider --port=80 --target-port=8080 --dry-run=client -o yaml | kubectl apply -f -
+      - kubectl rollout restart deploy/provider
+      - kubectl rollout status deploy/provider --timeout=90s
+      - kubectl port-forward svc/provider 9090:80
+    
       
   build-hack:
     desc: Build and import hack programs

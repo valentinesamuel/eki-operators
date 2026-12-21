@@ -1,6 +1,9 @@
 package controller
 
 import (
+	"strconv"
+	"time"
+
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -20,4 +23,14 @@ func setCond(m *paymentsv1alpha1.Merchant, condType string, ok bool, reasonIfTru
 	}
 
 	meta.SetStatusCondition(&m.Status.Conditions, c)
+}
+
+func annTime(o metav1.Object, key string) time.Time {
+	t, _ := time.Parse(time.RFC3339, o.GetAnnotations()[key]) // missing or bad → zero time
+	return t
+}
+
+func annInt(o metav1.Object, key string) int {
+	n, _ := strconv.Atoi(o.GetAnnotations()[key]) // missing or bad → 0
+	return n
 }

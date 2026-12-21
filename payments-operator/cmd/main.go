@@ -26,6 +26,7 @@ import (
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
 	// to ensure that exec-entrypoint and run can make use of them.
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
+	clock "k8s.io/utils/clock"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -188,7 +189,10 @@ func main() {
 	if err := (&controller.MerchantReconciler{
 		Client:     mgr.GetClient(),
 		Scheme:     mgr.GetScheme(),
-		RelayImage: os.Getenv("RELAY_IMAGE"), // this should be an env var
+		RelayImage: os.Getenv("RELAY_IMAGE"),
+		Clock:      clock.RealClock{},
+		DayUnit:    24 * time.Hour,
+		HourUnit:   time.Hour,
 		Provider: &provider.HTTPClient{
 			BaseURL: os.Getenv("PROVIDER_URL"), HTTP: &http.Client{Timeout: 10 * time.Second},
 		},
