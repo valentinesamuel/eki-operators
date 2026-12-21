@@ -29,7 +29,7 @@ type Client interface {
 	GetAccount(ctx context.Context, id string) (Account, error)
 	FindByReference(ctx context.Context, ref string) (*Account, error) // nil if none
 	CloseAccount(ctx context.Context, id string) error                 // nil if already closed
-	// Phase 6 adds SetFrozen; Phase 7 adds CreateKey and RevokeKey.
+	SetFrozen(ctx context.Context, id string, frozen bool) error
 }
 
 var ErrNotFound = errors.New("provider: not found")
@@ -84,6 +84,20 @@ func (c *HTTPClient) CloseAccount(ctx context.Context, id string) error {
 		return err
 	}
 	return nil // closed now, or already closed: both are success
+}
+
+func (c *HTTPClient) SetFrozen(ctx context.Context, id string, frozen bool) error {
+
+	action := "unfreeze"
+	if frozen {
+		action = "freeze"
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/accounts/"+url.PathEscape(id)+"/"+action, nil)
+	if err != nil {
+		return err
+	}
+	return c.do(req, nil)
 }
 
 func (c *HTTPClient) do(req *http.Request, out any) error {

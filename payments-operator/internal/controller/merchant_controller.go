@@ -18,12 +18,12 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
-	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -80,9 +80,6 @@ func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		}
 	}
 
-	// snapshot status so we only write (and only the diff) when something changed
-	statusBase := m.DeepCopy()
-
 	ns := "merchant-" + m.Name
 	if err := r.ensureNamespace(ctx, &m, ns); err != nil {
 		return ctrl.Result{}, err
@@ -96,28 +93,51 @@ func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		return ctrl.Result{}, err
 	}
 
-	relay, err := r.ensureRelay(ctx, &m, ns, 1)
+	acct, err := r.ensureAccount(ctx, &m)
+	if errors.Is(err, provider.ErrNotFound) { // we held an ID, and the provider says it's gone
+		setCond(&m, "ProviderAccountMissing", true, "NotFound", "")
+		m.Status.Phase = "Failed"
+		if _, err := r.ensureRelay(ctx, &m, ns, 0); err != nil {
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{}, r.Status().Update(ctx, &m) // don't recreate: money accounts need a human
+	}
 	if err != nil {
 		return ctrl.Result{}, err
 	}
 
-	if _, err := r.ensureAccount(ctx, &m); err != nil {
+	replicas, requeue := int32(0), 10*time.Minute
+	switch {
+	case acct.KYC == "pending":
+		m.Status.Phase, requeue = "KYCReview", 30*time.Second
+	case acct.KYC == "rejected":
+		m.Status.Phase, requeue = "Rejected", 0
+	case m.Spec.Suspended:
+		m.Status.Phase = "Suspended"
+		if !acct.Frozen {
+			err = r.Provider.SetFrozen(ctx, acct.ID, true)
+		}
+	default:
+		m.Status.Phase, replicas = "Active", 1
+		if acct.Frozen {
+			err = r.Provider.SetFrozen(ctx, acct.ID, false)
+		}
+	}
+	if err != nil {
 		return ctrl.Result{}, err
 	}
 
-	setCond(&m, "RelayReady", relay.Status.AvailableReplicas > 0, "Available", "Starting")
-
-	m.Status.Namespace = ns
-	m.Status.Phase = "Pending"
+	relay, err := r.ensureRelay(ctx, &m, ns, replicas)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	setCond(&m, "KYCApproved", acct.KYC == "approved", "Approved", "KYC_"+acct.KYC)
+	setCond(&m, "RelayReady", replicas == 0 || relay.Status.AvailableReplicas > 0, "AsExpected", "Starting")
 	m.Status.ObservedGeneration = m.Generation
-
-	if equality.Semantic.DeepEqual(statusBase.Status, m.Status) {
-		return ctrl.Result{}, nil // nothing changed: don't write, don't trigger another event
+	if err := r.Status().Update(ctx, &m); err != nil {
+		return ctrl.Result{}, err
 	}
-	if err := r.Status().Patch(ctx, &m, client.MergeFrom(statusBase)); err != nil {
-		return requeueOnConflict(err)
-	}
-	return ctrl.Result{}, nil
+	return ctrl.Result{RequeueAfter: requeue}, nil // 0 means "no timed wake-up"
 }
 
 // requeueOnConflict turns an optimistic-concurrency conflict into a quiet requeue

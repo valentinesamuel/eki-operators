@@ -70,6 +70,9 @@ spec:
                 description: ISO 4217 settlement currency, e.g. NGN.
                 pattern: ^[A-Z]{3}$
                 type: string
+              suspended:
+                description: Freezes the merchant without doing anything
+                type: boolean
               webhook:
                 properties:
                   url:

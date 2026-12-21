@@ -29,6 +29,10 @@ type WebhookSpec struct {
 
 // MerchantSpec defines the desired state of Merchant
 type MerchantSpec struct {
+	// Freezes the merchant without doing anything
+	// +optional
+	Suspended bool `json:"suspended,omitempty"`
+
 	// Legal name shown on statements.
 	// +kubebuilder:validation:MinLength=1
 	DisplayName string `json:"displayName"`
