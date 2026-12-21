@@ -18,16 +18,21 @@ package controller
 
 import (
 	"context"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
+	"k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	paymentsv1alpha1 "github.com/valentinesamuel/eki-operators/payments-operator/api/v1alpha1"
+	"github.com/valentinesamuel/eki-operators/payments-operator/internal/provider"
 )
 
 // MerchantReconciler reconciles a Merchant object
@@ -35,7 +40,10 @@ type MerchantReconciler struct {
 	client.Client
 	Scheme     *runtime.Scheme
 	RelayImage string
+	Provider   provider.Client
 }
+
+const offboardFinalizer = "payments.valentinesamuel.github.io/offboard"
 
 // +kubebuilder:rbac:groups=payments.valentinesamuel.github.io,resources=merchants,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=payments.valentinesamuel.github.io,resources=merchants/status,verbs=get;update;patch
@@ -55,10 +63,25 @@ func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 
 	var m paymentsv1alpha1.Merchant
 	if err := r.Get(ctx, req.NamespacedName, &m); err != nil {
-		log.Info("merchant already deleted", "name", m.Name)
 		return ctrl.Result{}, client.IgnoreNotFound(err) // delete: nothing to do
 	}
 	log.Info("reconciling merchant", "name", m.Name, "plan", m.Spec.Plan)
+
+	if !m.DeletionTimestamp.IsZero() {
+		return r.offBoard(ctx, &m)
+	}
+
+	if !controllerutil.ContainsFinalizer(&m, offboardFinalizer) {
+		// Patch (not Update): no resourceVersion check, so a stale cache can't cause a 409
+		patchBase := m.DeepCopy()
+		controllerutil.AddFinalizer(&m, offboardFinalizer) // BEFORE anything is created outside
+		if err := r.Patch(ctx, &m, client.MergeFrom(patchBase)); err != nil {
+			return requeueOnConflict(err)
+		}
+	}
+
+	// snapshot status so we only write (and only the diff) when something changed
+	statusBase := m.DeepCopy()
 
 	ns := "merchant-" + m.Name
 	if err := r.ensureNamespace(ctx, &m, ns); err != nil {
@@ -78,13 +101,72 @@ func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		return ctrl.Result{}, err
 	}
 
+	if _, err := r.ensureAccount(ctx, &m); err != nil {
+		return ctrl.Result{}, err
+	}
+
 	setCond(&m, "RelayReady", relay.Status.AvailableReplicas > 0, "Available", "Starting")
 
 	m.Status.Namespace = ns
 	m.Status.Phase = "Pending"
 	m.Status.ObservedGeneration = m.Generation
 
-	return ctrl.Result{}, r.Status().Update(ctx, &m)
+	if equality.Semantic.DeepEqual(statusBase.Status, m.Status) {
+		return ctrl.Result{}, nil // nothing changed: don't write, don't trigger another event
+	}
+	if err := r.Status().Patch(ctx, &m, client.MergeFrom(statusBase)); err != nil {
+		return requeueOnConflict(err)
+	}
+	return ctrl.Result{}, nil
+}
+
+// requeueOnConflict turns an optimistic-concurrency conflict into a quiet requeue
+// instead of an ERROR log; any other error is returned as-is.
+func requeueOnConflict(err error) (ctrl.Result, error) {
+	if apierrors.IsConflict(err) {
+		return ctrl.Result{RequeueAfter: time.Second}, nil
+	}
+	return ctrl.Result{}, err
+}
+
+func (r *MerchantReconciler) offBoard(ctx context.Context, m *paymentsv1alpha1.Merchant) (ctrl.Result, error) {
+	if !controllerutil.ContainsFinalizer(m, offboardFinalizer) {
+		return ctrl.Result{}, nil
+	}
+
+	//stop traffic
+	if _, err := r.ensureRelay(ctx, m, "merchant-"+m.Name, 0); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	// find the account even if the status was lost
+	id := m.Status.ProviderAccountID
+	if id == "" {
+		a, err := r.Provider.FindByReference(ctx, string(m.UID))
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+
+		if a != nil {
+			id = a.ID
+		}
+
+	}
+
+	// Close it. on failure, the finalizer stays and we retry with backoff
+	if id != "" {
+		if err := r.Provider.CloseAccount(ctx, id); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+
+	// let go. k8s deletes the merchant and k8s garbage collects the ns
+	patchBase := m.DeepCopy()
+	controllerutil.RemoveFinalizer(m, offboardFinalizer)
+	if err := r.Patch(ctx, m, client.MergeFrom(patchBase)); err != nil {
+		return requeueOnConflict(err)
+	}
+	return ctrl.Result{}, nil
 }
 
 // +kubebuilder:rbac:groups="",resources=namespaces;resourcequotas;services;secrets,verbs=get;list;watch;create;update;patch;delete

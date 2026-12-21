@@ -19,7 +19,9 @@ package main
 import (
 	"crypto/tls"
 	"flag"
+	"net/http"
 	"os"
+	"time"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
 	// to ensure that exec-entrypoint and run can make use of them.
@@ -37,6 +39,7 @@ import (
 
 	paymentsv1alpha1 "github.com/valentinesamuel/eki-operators/payments-operator/api/v1alpha1"
 	"github.com/valentinesamuel/eki-operators/payments-operator/internal/controller"
+	"github.com/valentinesamuel/eki-operators/payments-operator/internal/provider"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -185,7 +188,10 @@ func main() {
 	if err := (&controller.MerchantReconciler{
 		Client:     mgr.GetClient(),
 		Scheme:     mgr.GetScheme(),
-		RelayImage: "relay:dev", // this should be an env var
+		RelayImage: os.Getenv("RELAY_IMAGE"), // this should be an env var
+		Provider: &provider.HTTPClient{
+			BaseURL: os.Getenv("PROVIDER_URL"), HTTP: &http.Client{Timeout: 10 * time.Second},
+		},
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "merchant")
 		os.Exit(1)

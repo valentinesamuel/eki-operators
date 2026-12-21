@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 
 	paymentsv1alpha1 "github.com/valentinesamuel/eki-operators/payments-operator/api/v1alpha1"
+	"github.com/valentinesamuel/eki-operators/payments-operator/internal/provider"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -152,4 +153,25 @@ func (r *MerchantReconciler) ensureRelay(ctx context.Context, m *paymentsv1alpha
 	}
 	return newDeployment, nil
 
+}
+
+func (r *MerchantReconciler) ensureAccount(ctx context.Context, m *paymentsv1alpha1.Merchant) (provider.Account, error) {
+	if id := m.Status.ProviderAccountID; id != "" {
+		return r.Provider.GetAccount(ctx, id)
+
+	}
+
+	acc, err := r.Provider.CreateAccount(ctx, string(m.UID), provider.NewAccount{
+		Reference: string(m.UID),
+		Name:      m.Spec.DisplayName,
+		Country:   m.Spec.Country,
+		Currency:  m.Spec.SettlementCurrency,
+	})
+
+	if err != nil {
+		return acc, err
+	}
+
+	m.Status.ProviderAccountID = acc.ID
+	return acc, nil
 }
