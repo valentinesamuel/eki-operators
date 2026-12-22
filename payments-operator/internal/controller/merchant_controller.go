@@ -99,6 +99,7 @@ func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	if err := r.ensureNamespace(ctx, &m, ns); err != nil {
 		return ctrl.Result{}, err
 	}
+	m.Status.Namespace = ns
 
 	if err := r.ensureQuota(ctx, &m, ns); err != nil {
 		return ctrl.Result{}, err
@@ -214,7 +215,7 @@ func (r *MerchantReconciler) ensureKeys(ctx context.Context, m *paymentsv1alpha1
 	every := time.Duration(m.Spec.APIKeys.RotationDays) * r.DayUnit // 24h normally, 1m in dev
 	overlap := time.Duration(m.Spec.APIKeys.OverlapHours) * r.HourUnit
 	if every <= 0 {
-		// A zero interval (e.g. an outdated CRD that never defaulted apikeys) would
+		// A zero interval (e.g. an outdated CRD that never defaulted apiKeys) would
 		// rotate on every pass, and each Secret update re-triggers this reconcile
 		logf.FromContext(ctx).Info("Skipped API key rotation", "reason", "rotationDays not set")
 		return 10 * time.Minute, nil
@@ -310,6 +311,16 @@ func (r *MerchantReconciler) offBoard(ctx context.Context, m *paymentsv1alpha1.M
 	// Close it. on failure, the finalizer stays and we retry with backoff
 	if id != "" {
 		if err := r.Provider.CloseAccount(ctx, id); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+
+	// Mark the statements bucket as offboarded. Never delete it: financial records are kept
+	if b := m.Status.StatementsBucket; b != "" {
+		if err := r.Statements.Tag(ctx, b, map[string]string{
+			"merchant": m.Name, "merchant-uid": string(m.UID), "provider-account": id,
+			"status": "offboarded", "offboarded-at": r.Clock.Now().UTC().Format(time.DateOnly),
+		}); err != nil {
 			return ctrl.Result{}, err
 		}
 	}

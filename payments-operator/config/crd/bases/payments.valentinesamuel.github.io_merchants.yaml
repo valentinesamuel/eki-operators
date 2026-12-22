@@ -20,7 +20,7 @@ spec:
     - jsonPath: .status.phase
       name: Phase
       type: string
-    - jsonPath: .status.plan
+    - jsonPath: .spec.plan
       name: Plan
       type: string
     - jsonPath: .metadata.creationTimestamp
@@ -51,7 +51,7 @@ spec:
           spec:
             description: spec defines the desired state of Merchant
             properties:
-              apikeys:
+              apiKeys:
                 default: {}
                 properties:
                   overlapHours:

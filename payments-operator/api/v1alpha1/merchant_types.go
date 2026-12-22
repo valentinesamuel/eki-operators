@@ -66,7 +66,7 @@ type MerchantSpec struct {
 
 	// +kubebuilder:default={}
 	// +optional
-	APIKeys APIKeySpec `json:"apikeys,omitempty"`
+	APIKeys APIKeySpec `json:"apiKeys,omitempty"`
 }
 
 // MerchantStatus defines the observed state of Merchant.
@@ -87,7 +87,7 @@ type MerchantStatus struct {
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:scope=Cluster,shortName=mer
 // +kubebuilder:printcolumn:name="Phase",type=string,JSONPath=`.status.phase`
-// +kubebuilder:printcolumn:name="Plan",type=string,JSONPath=`.status.plan`
+// +kubebuilder:printcolumn:name="Plan",type=string,JSONPath=`.spec.plan`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 // +kubebuilder:validation:XValidation:rule="size(self.metadata.name) <= 54",message="name must be at most 54 characters"
 

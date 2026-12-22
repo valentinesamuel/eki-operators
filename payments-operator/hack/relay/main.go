@@ -20,9 +20,6 @@ func main() {
 	}
 	client := &http.Client{Timeout: 10 * time.Second}
 
-	log.Default().Printf("TARGET_URL %s", target)
-	log.Default().Printf("SIGNING_SECRET %s", secret)
-
 	http.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})

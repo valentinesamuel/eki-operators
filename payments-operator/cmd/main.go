@@ -194,18 +194,31 @@ func main() {
 		os.Exit(1)
 	}
 
+	// KEY_TIME_UNIT=minute turns rotation "days" and overlap "hours" into minutes.
+	// For local testing only: never set it in config/manager/manager.yaml
+	dayUnit, hourUnit := 24*time.Hour, time.Hour
+	if os.Getenv("KEY_TIME_UNIT") == "minute" {
+		dayUnit, hourUnit = time.Minute, time.Minute
+		setupLog.Info("Shortened API key rotation units to minutes", "KEY_TIME_UNIT", "minute")
+	}
+
+	bucketPrefix := os.Getenv("BUCKET_PREFIX")
+	if bucketPrefix == "" {
+		bucketPrefix = "valentinesamuel"
+	}
+
 	if err := (&controller.MerchantReconciler{
 		Client:     mgr.GetClient(),
 		Scheme:     mgr.GetScheme(),
 		RelayImage: os.Getenv("RELAY_IMAGE"),
 		Clock:      clock.RealClock{},
-		DayUnit:    24 * time.Hour,
-		HourUnit:   time.Hour,
+		DayUnit:    dayUnit,
+		HourUnit:   hourUnit,
 		Provider: &provider.HTTPClient{
 			BaseURL: os.Getenv("PROVIDER_URL"), HTTP: &http.Client{Timeout: 10 * time.Second},
 		},
 		Statements:   storage,
-		BucketPrefix: "valentinesamuel",
+		BucketPrefix: bucketPrefix,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "merchant")
 		os.Exit(1)

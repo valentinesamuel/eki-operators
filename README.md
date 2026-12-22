@@ -138,8 +138,8 @@ kubectl apply -f config/samples/
 - [x] Phase 4: the operator runs the relay
 - [x] Phase 5: one provider account per merchant, with a finalizer
 - [x] Phase 6: KYC, Active, Rejected, Suspended
-- [ ] Phase 7: rotating API keys
-- [ ] Phase 8: statements bucket on S3
+- [x] Phase 7: rotating API keys
+- [x] Phase 8: statements bucket on S3
 - [ ] Phase 9: merchant API
 - [ ] envtest suite and CI running `make test`
 
