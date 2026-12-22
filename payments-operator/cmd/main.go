@@ -17,6 +17,7 @@ limitations under the License.
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"flag"
 	"net/http"
@@ -41,6 +42,7 @@ import (
 	paymentsv1alpha1 "github.com/valentinesamuel/eki-operators/payments-operator/api/v1alpha1"
 	"github.com/valentinesamuel/eki-operators/payments-operator/internal/controller"
 	"github.com/valentinesamuel/eki-operators/payments-operator/internal/provider"
+	"github.com/valentinesamuel/eki-operators/payments-operator/internal/storage"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -186,6 +188,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	storage, err := storage.NewS3(context.Background())
+	if err != nil {
+		setupLog.Error(err, "Failed to initialize S3 wrapper")
+		os.Exit(1)
+	}
+
 	if err := (&controller.MerchantReconciler{
 		Client:     mgr.GetClient(),
 		Scheme:     mgr.GetScheme(),
@@ -196,6 +204,8 @@ func main() {
 		Provider: &provider.HTTPClient{
 			BaseURL: os.Getenv("PROVIDER_URL"), HTTP: &http.Client{Timeout: 10 * time.Second},
 		},
+		Statements:   storage,
+		BucketPrefix: "valentinesamuel",
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "merchant")
 		os.Exit(1)

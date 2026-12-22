@@ -37,18 +37,20 @@ import (
 
 	paymentsv1alpha1 "github.com/valentinesamuel/eki-operators/payments-operator/api/v1alpha1"
 	"github.com/valentinesamuel/eki-operators/payments-operator/internal/provider"
+	"github.com/valentinesamuel/eki-operators/payments-operator/internal/storage"
 )
 
 // MerchantReconciler reconciles a Merchant object
 type MerchantReconciler struct {
 	client.Client
-	Scheme     *runtime.Scheme
-	RelayImage string
-	Provider   provider.Client
-	Clock      clock.Clock   // clock.RealClock{} in main
-	DayUnit    time.Duration // 24*time.Hour, or time.Minute if KEY_TIME_UNIT=minute
-	HourUnit   time.Duration // time.Hour, or time.Minute if KEY_TIME_UNIT=minute
-
+	Scheme       *runtime.Scheme
+	RelayImage   string
+	Provider     provider.Client
+	Clock        clock.Clock   // clock.RealClock{} in main
+	DayUnit      time.Duration // 24*time.Hour, or time.Minute if KEY_TIME_UNIT=minute
+	HourUnit     time.Duration // time.Hour, or time.Minute if KEY_TIME_UNIT=minute
+	Statements   storage.Statements
+	BucketPrefix string
 }
 
 const (
@@ -138,6 +140,20 @@ func (r *MerchantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	}
 	if err != nil {
 		return ctrl.Result{}, err
+	}
+
+	if m.Status.Phase == "Active" || m.Status.Phase == "Suspended" {
+		name := bucketName(r.BucketPrefix, m.Name)
+
+		err := r.Statements.Ensure(ctx, name, map[string]string{
+			"merchant": m.Name, "merchant-uid": string(m.UID), "provider-account": acct.ID,
+		})
+		setCond(&m, "StatementsBucketReady", err == nil, "Ready", "S3Error")
+		if err != nil {
+			_ = r.Status().Update(ctx, &m)
+			return ctrl.Result{}, err
+		}
+		m.Status.StatementsBucket = name
 	}
 
 	if m.Status.Phase == "Active" {

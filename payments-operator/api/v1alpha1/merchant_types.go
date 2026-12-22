@@ -74,6 +74,7 @@ type MerchantStatus struct {
 	ProviderAccountID  string `json:"providerAccountID,omitempty"`
 	Namespace          string `json:"namespace,omitempty"`
 	Phase              string `json:"phase,omitempty"`
+	StatementsBucket   string `json:"statementsBucket,omitempty"`
 	ObservedGeneration int64  `json:"observedGeneration,omitempty"`
 	// The status of each condition is one of True, False, or Unknown.
 	// +listType=map

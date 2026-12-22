@@ -180,6 +180,8 @@ spec:
                 type: string
               providerAccountID:
                 type: string
+              statementsBucket:
+                type: string
             type: object
         required:
         - spec

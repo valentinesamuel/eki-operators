@@ -1,7 +1,10 @@
 package controller
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strconv"
+	"strings"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -33,4 +36,13 @@ func annTime(o metav1.Object, key string) time.Time {
 func annInt(o metav1.Object, key string) int {
 	n, _ := strconv.Atoi(o.GetAnnotations()[key]) // missing or bad → 0
 	return n
+}
+
+func bucketName(prefix, merchant string) string {
+	name := strings.ToLower(prefix + "-stmts-" + merchant)
+	if len(name) <= 63 {
+		return name
+	}
+	sum := sha256.Sum256([]byte(name))
+	return name[:54] + "-" + hex.EncodeToString(sum[:])[:8] // 54 + 1 + 8 = 63
 }
