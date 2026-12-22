@@ -11,10 +11,22 @@ spec:
     kind: Merchant
     listKind: MerchantList
     plural: merchants
+    shortNames:
+    - mer
     singular: merchant
   scope: Cluster
   versions:
-  - name: v1alpha1
+  - additionalPrinterColumns:
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.plan
+      name: Plan
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
     schema:
       openAPIV3Schema:
         description: Merchant is the Schema for the merchants API
@@ -39,25 +51,68 @@ spec:
           spec:
             description: spec defines the desired state of Merchant
             properties:
-              foo:
-                description: foo is an example field of Merchant. Edit merchant_types.go
-                  to remove/update
+              apikeys:
+                default: {}
+                properties:
+                  overlapHours:
+                    default: 24
+                    description: How long the previous key keeps working after a rotation
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  rotationDays:
+                    default: 30
+                    description: How often the current key is replaced
+                    format: int32
+                    minimum: 1
+                    type: integer
+                type: object
+              country:
+                description: ISO 3166-1 alpha-2 country code, e.g. NG.
+                pattern: ^[A-Z]{2}$
                 type: string
+              displayName:
+                description: Legal name shown on statements.
+                minLength: 1
+                type: string
+              plan:
+                default: Starter
+                enum:
+                - Starter
+                - Growth
+                - Enterprise
+                type: string
+              settlementCurrency:
+                description: ISO 4217 settlement currency, e.g. NGN.
+                pattern: ^[A-Z]{3}$
+                type: string
+              suspended:
+                description: Freezes the merchant without doing anything
+                type: boolean
+              webhook:
+                properties:
+                  url:
+                    description: Merchant endpoint that receives payment events.
+                    type: string
+                    x-kubernetes-validations:
+                    - message: webhook URL must be HTTPS (in-cluster services allowed
+                        for testing)
+                      rule: self.startsWith('https://') || self.contains('.svc.cluster.local')
+                required:
+                - url
+                type: object
+            required:
+            - country
+            - displayName
+            - settlementCurrency
+            - webhook
             type: object
           status:
             description: status defines the observed state of Merchant
             properties:
               conditions:
-                description: |-
-                  conditions represent the current state of the Merchant resource.
-                  Each condition has a unique type and reflects the status of a specific aspect of the resource.
-
-                  Standard condition types include:
-                  - "Available": the resource is fully functional
-                  - "Progressing": the resource is being created or updated
-                  - "Degraded": the resource failed to reach or maintain its desired state
-
-                  The status of each condition is one of True, False, or Unknown.
+                description: The status of each condition is one of True, False, or
+                  Unknown.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -116,10 +171,24 @@ spec:
                 x-kubernetes-list-map-keys:
                 - type
                 x-kubernetes-list-type: map
+              namespace:
+                type: string
+              observedGeneration:
+                format: int64
+                type: integer
+              phase:
+                type: string
+              providerAccountID:
+                type: string
+              statementsBucket:
+                type: string
             type: object
         required:
         - spec
         type: object
+        x-kubernetes-validations:
+        - message: name must be at most 54 characters
+          rule: size(self.metadata.name) <= 54
     served: true
     storage: true
     subresources:

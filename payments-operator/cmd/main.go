@@ -17,13 +17,17 @@ limitations under the License.
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"flag"
+	"net/http"
 	"os"
+	"time"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
 	// to ensure that exec-entrypoint and run can make use of them.
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
+	clock "k8s.io/utils/clock"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -37,6 +41,8 @@ import (
 
 	paymentsv1alpha1 "github.com/valentinesamuel/eki-operators/payments-operator/api/v1alpha1"
 	"github.com/valentinesamuel/eki-operators/payments-operator/internal/controller"
+	"github.com/valentinesamuel/eki-operators/payments-operator/internal/provider"
+	"github.com/valentinesamuel/eki-operators/payments-operator/internal/storage"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -182,9 +188,24 @@ func main() {
 		os.Exit(1)
 	}
 
+	storage, err := storage.NewS3(context.Background())
+	if err != nil {
+		setupLog.Error(err, "Failed to initialize S3 wrapper")
+		os.Exit(1)
+	}
+
 	if err := (&controller.MerchantReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:     mgr.GetClient(),
+		Scheme:     mgr.GetScheme(),
+		RelayImage: os.Getenv("RELAY_IMAGE"),
+		Clock:      clock.RealClock{},
+		DayUnit:    24 * time.Hour,
+		HourUnit:   time.Hour,
+		Provider: &provider.HTTPClient{
+			BaseURL: os.Getenv("PROVIDER_URL"), HTTP: &http.Client{Timeout: 10 * time.Second},
+		},
+		Statements:   storage,
+		BucketPrefix: "valentinesamuel",
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "merchant")
 		os.Exit(1)

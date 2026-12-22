@@ -21,37 +21,61 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
-// EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
-// NOTE: json tags are required.  Any new fields you add must have json tags for the fields to be serialized.
+type WebhookSpec struct {
+	// Merchant endpoint that receives payment events.
+	// +kubebuilder:validation:XValidation:rule="self.startsWith('https://') || self.contains('.svc.cluster.local')",message="webhook URL must be HTTPS (in-cluster services allowed for testing)"
+	URL string `json:"url"`
+}
+
+type APIKeySpec struct {
+	// How often the current key is replaced
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:default=30
+	RotationDays int32 `json:"rotationDays,omitempty"`
+
+	// How long the previous key keeps working after a rotation
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:default=24
+	OverlapHours int32 `json:"overlapHours,omitempty"`
+}
 
 // MerchantSpec defines the desired state of Merchant
 type MerchantSpec struct {
-	// INSERT ADDITIONAL SPEC FIELDS - desired state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-	// The following markers will use OpenAPI v3 schema to validate the value
-	// More info: https://book.kubebuilder.io/reference/markers/crd-validation.html
-
-	// foo is an example field of Merchant. Edit merchant_types.go to remove/update
+	// Freezes the merchant without doing anything
 	// +optional
-	Foo *string `json:"foo,omitempty"`
+	Suspended bool `json:"suspended,omitempty"`
+
+	// Legal name shown on statements.
+	// +kubebuilder:validation:MinLength=1
+	DisplayName string `json:"displayName"`
+
+	// ISO 3166-1 alpha-2 country code, e.g. NG.
+	// +kubebuilder:validation:Pattern=`^[A-Z]{2}$`
+	Country string `json:"country"`
+
+	// ISO 4217 settlement currency, e.g. NGN.
+	// +kubebuilder:validation:Pattern=`^[A-Z]{3}$`
+	SettlementCurrency string `json:"settlementCurrency"`
+
+	// +kubebuilder:validation:Enum=Starter;Growth;Enterprise
+	// +kubebuilder:default=Starter
+	// +optional
+	Plan string `json:"plan,omitempty"`
+
+	Webhook WebhookSpec `json:"webhook"`
+
+	// +kubebuilder:default={}
+	// +optional
+	APIKeys APIKeySpec `json:"apikeys,omitempty"`
 }
 
 // MerchantStatus defines the observed state of Merchant.
 type MerchantStatus struct {
-	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
-
-	// For Kubernetes API conventions, see:
-	// https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md#typical-status-properties
-
-	// conditions represent the current state of the Merchant resource.
-	// Each condition has a unique type and reflects the status of a specific aspect of the resource.
-	//
-	// Standard condition types include:
-	// - "Available": the resource is fully functional
-	// - "Progressing": the resource is being created or updated
-	// - "Degraded": the resource failed to reach or maintain its desired state
-	//
+	ProviderAccountID  string `json:"providerAccountID,omitempty"`
+	Namespace          string `json:"namespace,omitempty"`
+	Phase              string `json:"phase,omitempty"`
+	StatementsBucket   string `json:"statementsBucket,omitempty"`
+	ObservedGeneration int64  `json:"observedGeneration,omitempty"`
 	// The status of each condition is one of True, False, or Unknown.
 	// +listType=map
 	// +listMapKey=type
@@ -61,7 +85,11 @@ type MerchantStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
-// +kubebuilder:resource:scope=Cluster
+// +kubebuilder:resource:scope=Cluster,shortName=mer
+// +kubebuilder:printcolumn:name="Phase",type=string,JSONPath=`.status.phase`
+// +kubebuilder:printcolumn:name="Plan",type=string,JSONPath=`.status.plan`
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
+// +kubebuilder:validation:XValidation:rule="size(self.metadata.name) <= 54",message="name must be at most 54 characters"
 
 // Merchant is the Schema for the merchants API
 type Merchant struct {

@@ -16,5 +16,70 @@ tasks:
 
   run:
     desc: Start controller
+    env:
+      PROVIDER_URL: http://localhost:9090
+      RELAY_IMAGE: relay:dev
+      S3_ENDPOINT: http://localhost:4566
     cmds:
       - make run
+
+  apply:
+    desc: Apply custom manifest to cluster
+    cmds:
+      - kubectl apply -f config/samples/payments_v1alpha1_merchant.yaml
+
+  delete:
+    desc: Delete custom manifest to cluster
+    cmds:
+      - kubectl delete -f config/samples/payments_v1alpha1_merchant.yaml
+    
+  deploy-provider:
+    desc: Build, import and deploy fake provider to the cluster
+    cmds:
+      - docker build --build-arg PROG=fakeprovider -t fakeprovider:dev hack
+      - k3d image import fakeprovider:dev -c eki-cluster
+      - kubectl create deployment provider --image=fakeprovider:dev --dry-run=client -o yaml | kubectl apply -f -
+      - kubectl expose deployment provider --port=80 --target-port=8080 --dry-run=client -o yaml | kubectl apply -f -
+      - kubectl rollout restart deploy/provider
+      - kubectl rollout status deploy/provider --timeout=90s
+      - kubectl port-forward svc/provider 9090:80
+
+  start-provider:
+    desc: Deploy and start provider
+    cmds:
+      - kubectl expose deployment provider --port=80 --target-port=8080 --dry-run=client -o yaml | kubectl apply -f -
+      - kubectl rollout restart deploy/provider
+      - kubectl rollout status deploy/provider --timeout=90s
+      - kubectl port-forward svc/provider 9090:80
+    
+      
+  build-hack:
+    desc: Build and import hack programs
+    cmd: |
+      for p in relay sink; do
+        docker build --build-arg PROG=$p -t $p:dev hack
+        k3d image import $p:dev -c eki-cluster
+      done
+
+  # prep-relay:
+  #   desc: Deploy manual relay resources in the cluster
+  #   cmds:
+  #     - kubectl apply -f hack/manual-relay.yaml
+  #     - chmod +x hack/send-event.sh
+
+  prep-merchant-sink:
+    desc: Deploy and create merchant servers
+    cmd: |
+      kubectl create deployment sink --image=sink:dev
+      kubectl expose deployment sink --port=80 --target-port=8080
+      kubectl set env deploy/sink SIGNING_SECRET=$(kubectl -n merchant-lagos-bakery get secret webhook-signing -o jsonpath='{.data.secret}' | base64 -d)
+      
+  pay:
+    desc: Create a payment event and follow it
+    cmds:
+      - echo "=======\n====CREATING SEND EVENT====\n======="
+      - hack/send-event.sh merchant-lagos-bakery 5000
+      - echo "=======\n====VIEWING RELAY LOGS====\n======="
+      - kubectl -n merchant-lagos-bakery logs deploy/relay
+      - echo "=======\n====VIEWING SINK LOGS====\n======="
+      - kubectl logs deploy/sink  

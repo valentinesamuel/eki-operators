@@ -131,13 +131,13 @@ kubectl apply -f config/samples/
 
 ## Roadmap
 
-- [ ] Phase 0: tools, cluster, empty operator
-- [ ] Phase 1: `Merchant` CRD; the operator writes `Pending`
-- [ ] Phase 2: namespace and quota per merchant
-- [ ] Phase 3: relay, sink and `send-event.sh`, by hand
-- [ ] Phase 4: the operator runs the relay
-- [ ] Phase 5: one provider account per merchant, with a finalizer
-- [ ] Phase 6: KYC, Active, Rejected, Suspended
+- [x] Phase 0: tools, cluster, empty operator
+- [x] Phase 1: `Merchant` CRD; the operator writes `Pending`
+- [x] Phase 2: namespace and quota per merchant
+- [x] Phase 3: relay, sink and `send-event.sh`, by hand
+- [x] Phase 4: the operator runs the relay
+- [x] Phase 5: one provider account per merchant, with a finalizer
+- [x] Phase 6: KYC, Active, Rejected, Suspended
 - [ ] Phase 7: rotating API keys
 - [ ] Phase 8: statements bucket on S3
 - [ ] Phase 9: merchant API
